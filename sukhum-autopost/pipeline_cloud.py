@@ -19,7 +19,7 @@ HANDLE = "@kupiprodai_abh"
 AD_LINE = "🛒 Продаёте или ищете что-то в Абхазии? Пишите в директ — разместим ваше объявление."
 HASHTAGS = "#Сухум #Абхазия #погодаСухум #Apsny #новостиАбхазии #Sukhum"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
-FILES = ["render.py", "story.py", "music.py", "postcards.json",
+FILES = ["render.py", "story.py", "music.py", "postcards.json", "dadu_library.json",
          "fonts/Montserrat.ttf", "fonts/Lora_400Regular_Italic.ttf", "fonts/Lora_500Medium.ttf",
          "fonts/Lora_700Bold.ttf", "fonts/PlayfairDisplay_900Black_Italic.ttf"]
 
@@ -31,7 +31,8 @@ def bootstrap(force=False):
         os.makedirs(d, exist_ok=True)
     for f in FILES:
         p = os.path.join(BASE, f)
-        if force or not os.path.exists(p) or os.path.getsize(p) == 0:
+        small = f.endswith((".py", ".json"))  # код и списки обновляем всегда, шрифты — один раз
+        if force or small or not os.path.exists(p) or os.path.getsize(p) == 0:
             r = requests.get(RAW + f, timeout=60)
             r.raise_for_status()
             open(p, "wb").write(r.content)
@@ -236,6 +237,12 @@ def prepare_daily():
     out["story_preview"] = _upload(sj)
     out["postcard"] = card["file"]
     out["postcard_caption"] = card["caption"]
+    try:
+        dd = render_dadu(0, f"{OUTD}/dadu_story_{stamp}.mp4")
+        out["dadu_story"] = _upload(dd["path"])
+        out["dadu_clip"] = dd["clip"]
+    except Exception as e:
+        print("Дадука (сторис) не собран:", e)
     _save("pending_daily.json", out)
     return out
 
@@ -267,7 +274,7 @@ def _publish(container_args):
     return dict(id=mid, permalink=(m or {}).get("data", {}).get("permalink"))
 
 
-def publish_pending(parts=("post", "story")):
+def publish_pending(parts=("post", "dadu", "story")):
     p = _state("pending_daily.json", None)
     if not p:
         raise RuntimeError("нечего публиковать — сначала prepare_daily()")
@@ -276,6 +283,10 @@ def publish_pending(parts=("post", "story")):
         res["post"] = _publish(dict(caption=p["caption"], image_file=dict(
             name=p["post"]["name"], mimetype="image/jpeg", s3key=p["post"]["s3key"])))
         mark_used(p["news_url"])
+    if "dadu" in parts and p.get("dadu_story"):
+        res["dadu"] = _publish(dict(media_type="STORIES", video_file=dict(
+            name=p["dadu_story"]["name"], mimetype="video/mp4", s3key=p["dadu_story"]["s3key"])))
+        mark_dadu_used(p["dadu_clip"])
     if "story" in parts:
         res["story"] = _publish(dict(media_type="STORIES", video_file=dict(
             name=p["story"]["name"], mimetype="video/mp4", s3key=p["story"]["s3key"])))
@@ -292,4 +303,168 @@ def publish_reel_pending():
     r = _publish(dict(media_type="REELS", share_to_feed=True, caption=p["caption"], video_file=dict(
         name=p["reel"]["name"], mimetype="video/mp4", s3key=p["reel"]["s3key"])))
     mark_used(p["news_url"])
+    return r
+
+
+# ================= Дадука Абзи: ролики-реакции на погоду =================
+# Библиотека роликов (MAGI-2, 10 c, 1080x1920, без звука) — dadu_library.json в репозитории.
+DADU_REPEAT_DAYS = 12
+
+
+def _weather_day(day_offset):
+    """Погода на сегодня (0) или завтра (1): мин/макс, код, осадки, ветер."""
+    r = _get_json("https://api.open-meteo.com/v1/forecast", dict(
+        latitude=43.0015, longitude=41.0234, timezone="Europe/Moscow", forecast_days=2,
+        current="temperature_2m,weather_code,wind_speed_10m",
+        daily="temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,wind_speed_10m_max"))
+    d = r["daily"]
+    i = day_offset
+    w = dict(date=datetime.date.fromisoformat(d["time"][i]), tmin=d["temperature_2m_min"][i],
+             tmax=d["temperature_2m_max"][i], code=d["weather_code"][i],
+             precip=d["precipitation_probability_max"][i] or 0, wind_kmh=d["wind_speed_10m_max"][i])
+    if i == 0:
+        w["now"] = r["current"]["temperature_2m"]
+        w["code"] = r["current"]["weather_code"]
+    return w
+
+
+def dadu_category(code, tmax, wind_kmh):
+    code = int(code)
+    if code >= 95:
+        return "storm"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    if code in (45, 48):
+        return "fog"
+    if code in (65, 67, 81, 82):
+        return "downpour"
+    if 51 <= code <= 67 or code == 80:
+        return "rain"
+    if wind_kmh >= 36:
+        return "wind"
+    if code == 3:
+        return "cold" if tmax < 6 else "overcast"
+    if tmax >= 20:
+        return "warm_sun"
+    if tmax >= 9:
+        return "cool_clear"
+    return "cold"
+
+
+FALLBACK = {"storm": ["downpour", "rain"], "downpour": ["rain"], "snow": ["cold"], "fog": ["overcast"],
+            "wind": ["overcast"], "warm_sun": ["cool_clear"], "cold": ["cool_clear", "overcast"],
+            "cool_clear": ["overcast"], "overcast": ["cool_clear"], "rain": ["overcast"]}
+
+
+def pick_dadu_clip(category):
+    lib = json.load(open(f"{BASE}/dadu_library.json", encoding="utf-8"))
+    lib = [c for c in lib if c.get("url") and c.get("enabled", True)]
+    used = _state("dadu_used.json", {})
+    today = datetime.date.today()
+
+    def age(c):
+        d = used.get(c["key"])
+        return (today - datetime.date.fromisoformat(d)).days if d else 9999
+
+    for cat in [category] + FALLBACK.get(category, []):
+        cands = [c for c in lib if c["weather"] == cat]
+        if cands:
+            fresh = [c for c in cands if age(c) >= DADU_REPEAT_DAYS] or cands
+            return max(fresh, key=age)
+    return max(lib, key=age)
+
+
+def mark_dadu_used(key):
+    u = _state("dadu_used.json", {})
+    u[key] = datetime.date.today().isoformat()
+    _save("dadu_used.json", u)
+
+
+def _dadu_overlay(W, H, top, date_line, big, line2, path):
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    k = W / 1080
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d1, d2 = ImageDraw.Draw(ov), ImageDraw.Draw(sh)
+
+    def F(s, w):
+        f = ImageFont.truetype(f"{BASE}/fonts/Montserrat.ttf", int(s * k))
+        f.set_variation_by_name(w)
+        return f
+
+    def txt(y, t, f):
+        d2.text((W / 2 + 3 * k, y + 4 * k), t, font=f, fill=(0, 0, 0, 190), anchor="mm")
+        d1.text((W / 2, y), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
+
+    txt(150 * k, top, F(30, "SemiBold"))
+    txt(200 * k, date_line, F(34, "Medium"))
+    txt(350 * k, big, F(150, "ExtraBold"))
+    txt(470 * k, line2, F(40, "SemiBold"))
+    txt(H - 130 * k, HANDLE, F(30, "SemiBold"))
+    sh = sh.filter(ImageFilter.GaussianBlur(6 * k))
+    sh.alpha_composite(ov)
+    sh.save(path)
+    return path
+
+
+def render_dadu(day_offset, out_path):
+    """day_offset 0 — сторис «сегодня», 1 — Reels «на завтра»."""
+    ff = bootstrap()
+    render, music = _load("render"), _load("music")
+    w = _weather_day(day_offset)
+    cond, kind = render.describe(w["code"])
+    cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
+    clip = pick_dadu_clip(cat)
+    src = f"{OUTD}/dadu_{clip['key']}.mp4"
+    if not os.path.exists(src):
+        r = requests.get(clip["url"], timeout=180)
+        r.raise_for_status()
+        open(src, "wb").write(r.content)
+    T = render.fmt_temp
+    if day_offset == 0:
+        top, big = "ДАДУКА АБЗИ · ПОГОДА СЕГОДНЯ", T(w["now"])
+        line2 = f"{cond} · днём {T(w['tmin'])}…{T(w['tmax'])}"
+    else:
+        top, big = "ДАДУКА АБЗИ · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
+        line2 = f"{cond} · осадки {w['precip']}%"
+    ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, f"{OUTD}/dadu_ov.png")
+    wav = music.make_waltz(f"{OUTD}/dadu.wav", seconds=10, seed=w["date"].toordinal() + day_offset,
+                           mood="major" if kind in ("clear", "partly") else "minor")
+    subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, "-i", wav, "-filter_complex",
+                    "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
+                    "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]",
+                    "-map", "[v]", "-map", "2:a", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-threads", "1", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                    "-movflags", "+faststart", out_path], check=True)
+    return dict(path=out_path, weather=w, cond=cond, category=cat, clip=clip["key"])
+
+
+QUESTIONS = {"rain": "Зонт уже приготовили? ☔", "downpour": "Кто завтра останется дома? 🌧", "storm": "Берегите себя! ⛈",
+             "snow": "Снег в Сухуме — верите? ❄️", "fog": "Видно будет хоть что-то? 🌫", "wind": "Держите шапки! 💨",
+             "overcast": "Как вам такая погода? ☁️", "cool_clear": "Отличный день для прогулки по набережной! ☀️",
+             "cold": "Чем согреваетесь? ☕", "warm_sun": "Кто на пляж? 🌴"}
+
+
+def prepare_dadu_reel():
+    stamp = datetime.date.today().isoformat()
+    res = render_dadu(1, f"{OUTD}/dadu_reel_{stamp}.mp4")
+    w, render = res["weather"], _load("render")
+    T = render.fmt_temp
+    caption = "\n".join([
+        f"Дадука Абзи — погода в Сухуме на завтра, {render.date_line(w['date'])}", "",
+        f"{res['cond']}, от {T(w['tmin'])} до {T(w['tmax'])}, вероятность осадков {w['precip']}%, "
+        f"ветер до {w['wind_kmh'] / 3.6:.0f} м/с.", "",
+        QUESTIONS.get(res["category"], ""), "", AD_LINE, "", HASHTAGS + " #ДадукаАбзи"])
+    out = dict(caption=caption, clip=res["clip"], category=res["category"], reel=_upload(res["path"]))
+    _save("pending_dadu_reel.json", out)
+    return out
+
+
+def publish_dadu_reel_pending():
+    p = _state("pending_dadu_reel.json", None)
+    if not p:
+        raise RuntimeError("нечего публиковать — сначала prepare_dadu_reel()")
+    r = _publish(dict(media_type="REELS", share_to_feed=True, caption=p["caption"], thumb_offset=3000,
+                      video_file=dict(name=p["reel"]["name"], mimetype="video/mp4", s3key=p["reel"]["s3key"])))
+    mark_dadu_used(p["clip"])
     return r

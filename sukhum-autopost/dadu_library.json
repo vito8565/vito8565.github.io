@@ -1,0 +1,182 @@
+[
+ {
+  "index": 0,
+  "key": "rain_1",
+  "weather": "rain",
+  "location": "promenade",
+  "job_id": "2c72b697-09f3-4456-8475-e91aa94c7ac6",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_120430_2c72b697-09f3-4456-8475-e91aa94c7ac6.mp4",
+  "enabled": true
+ },
+ {
+  "index": 1,
+  "key": "rain_2",
+  "weather": "rain",
+  "location": "cafe",
+  "job_id": "1ecd8cdb-31fb-4130-9dfc-257190fd736f",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121610_1ecd8cdb-31fb-4130-9dfc-257190fd736f.mp4",
+  "enabled": true
+ },
+ {
+  "index": 2,
+  "key": "rain_3",
+  "weather": "rain",
+  "location": "pier",
+  "job_id": "9983dc88-95c5-4d13-9886-6b7556e05dc8",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121611_9983dc88-95c5-4d13-9886-6b7556e05dc8.mp4",
+  "enabled": true
+ },
+ {
+  "index": 3,
+  "key": "rain_4",
+  "weather": "rain",
+  "location": "botanical",
+  "job_id": "1085223c-b299-48ce-ad72-4b3f12685e92",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122154_1085223c-b299-48ce-ad72-4b3f12685e92.mp4",
+  "enabled": true
+ },
+ {
+  "index": 4,
+  "key": "overcast_1",
+  "weather": "overcast",
+  "location": "lighthouse",
+  "job_id": "813234bb-9dbc-4a28-88f0-282fee0ed538",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121611_813234bb-9dbc-4a28-88f0-282fee0ed538.mp4",
+  "enabled": true
+ },
+ {
+  "index": 5,
+  "key": "overcast_2",
+  "weather": "overcast",
+  "location": "promenade",
+  "job_id": "812cf726-8f95-4116-90ff-22bc72621327",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121610_812cf726-8f95-4116-90ff-22bc72621327.mp4",
+  "enabled": true
+ },
+ {
+  "index": 6,
+  "key": "overcast_3",
+  "weather": "overcast",
+  "location": "city_view",
+  "job_id": "b5c7689f-807f-4ba1-ac5b-d519240da808",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122154_b5c7689f-807f-4ba1-ac5b-d519240da808.mp4",
+  "enabled": true
+ },
+ {
+  "index": 7,
+  "key": "cool_1",
+  "weather": "cool_clear",
+  "location": "botanical",
+  "job_id": "227f7f8e-303b-4a5c-990b-bbb37829d178",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122153_227f7f8e-303b-4a5c-990b-bbb37829d178.mp4",
+  "enabled": true
+ },
+ {
+  "index": 8,
+  "key": "cool_2",
+  "weather": "cool_clear",
+  "location": "promenade",
+  "job_id": "a7aaad12-62ec-43e1-83eb-fad60d300829",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121611_a7aaad12-62ec-43e1-83eb-fad60d300829.mp4",
+  "enabled": true
+ },
+ {
+  "index": 9,
+  "key": "cool_3",
+  "weather": "cool_clear",
+  "location": "city_view",
+  "job_id": "a7597964-7ad7-4b83-ace0-3cd07b1da86a",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121610_a7597964-7ad7-4b83-ace0-3cd07b1da86a.mp4",
+  "enabled": true
+ },
+ {
+  "index": 10,
+  "key": "cold_1",
+  "weather": "cold",
+  "location": "cafe",
+  "job_id": "8f94465d-3813-40c0-914b-59d34b361ac6",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121611_8f94465d-3813-40c0-914b-59d34b361ac6.mp4",
+  "enabled": true
+ },
+ {
+  "index": 11,
+  "key": "cold_2",
+  "weather": "cold",
+  "location": "market",
+  "job_id": "ba0f5227-7507-496a-9fde-6d4575e0aec9",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_121611_ba0f5227-7507-496a-9fde-6d4575e0aec9.mp4",
+  "enabled": true
+ },
+ {
+  "index": 12,
+  "key": "wind_1",
+  "weather": "wind",
+  "location": "lighthouse",
+  "job_id": "7bc79f56-e54e-4598-bcd7-1aa5ecf71b4b",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122154_7bc79f56-e54e-4598-bcd7-1aa5ecf71b4b.mp4",
+  "enabled": true
+ },
+ {
+  "index": 13,
+  "key": "wind_2",
+  "weather": "wind",
+  "location": "pier",
+  "job_id": "53bb4c41-7cff-4688-846c-e18993002a71",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122154_53bb4c41-7cff-4688-846c-e18993002a71.mp4",
+  "enabled": true
+ },
+ {
+  "index": 14,
+  "key": "downpour_1",
+  "weather": "downpour",
+  "location": "colonnade",
+  "job_id": "b24af722-82fc-43f6-8803-0f247e9458c8",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122154_b24af722-82fc-43f6-8803-0f247e9458c8.mp4",
+  "enabled": true
+ },
+ {
+  "index": 15,
+  "key": "downpour_2",
+  "weather": "downpour",
+  "location": "promenade",
+  "job_id": "29a72fb3-a7a5-44d1-af0b-3f3a6e997884",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122618_29a72fb3-a7a5-44d1-af0b-3f3a6e997884.mp4",
+  "enabled": true
+ },
+ {
+  "index": 16,
+  "key": "storm_1",
+  "weather": "storm",
+  "location": "lighthouse",
+  "job_id": "f1c17495-0228-4d4f-9b7c-66bbcdf15318",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122619_f1c17495-0228-4d4f-9b7c-66bbcdf15318.mp4",
+  "enabled": true
+ },
+ {
+  "index": 17,
+  "key": "snow_1",
+  "weather": "snow",
+  "location": "city_view",
+  "job_id": "dd3adb28-9d12-4c5b-a655-21446d7a2fc8",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122619_dd3adb28-9d12-4c5b-a655-21446d7a2fc8.mp4",
+  "enabled": true
+ },
+ {
+  "index": 18,
+  "key": "fog_1",
+  "weather": "fog",
+  "location": "promenade",
+  "job_id": "7a516210-f6c8-42ea-aa36-4038763dc4b9",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122619_7a516210-f6c8-42ea-aa36-4038763dc4b9.mp4",
+  "enabled": true
+ },
+ {
+  "index": 19,
+  "key": "warm_1",
+  "weather": "warm_sun",
+  "location": "beach",
+  "job_id": "8cce8547-540e-452b-bff3-916ca0e056f7",
+  "url": "https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261202_122620_8cce8547-540e-452b-bff3-916ca0e056f7.mp4",
+  "enabled": true
+ }
+]
