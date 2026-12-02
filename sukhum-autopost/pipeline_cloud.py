@@ -62,11 +62,23 @@ def _save(name, value):
 
 
 # ================= погода =================
+def _get_json(url, params, tries=5):
+    """Open-Meteo иногда отвечает медленно — повторяем запрос."""
+    last = None
+    for a in range(tries):
+        try:
+            return requests.get(url, params=params, timeout=60).json()
+        except Exception as e:
+            last = e
+            time.sleep(5 * (a + 1))
+    raise RuntimeError(f"погода недоступна: {last}")
+
+
 def get_weather():
-    r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=30, params=dict(
+    r = _get_json("https://api.open-meteo.com/v1/forecast", dict(
         latitude=43.0015, longitude=41.0234, timezone="Europe/Moscow", forecast_days=1,
         current="temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m",
-        daily="temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max")).json()
+        daily="temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max"))
     c, d = r["current"], r["daily"]
     return dict(date=datetime.date.fromisoformat(d["time"][0]), temp=c["temperature_2m"],
                 feels=c["apparent_temperature"], code=c["weather_code"], wind_kmh=c["wind_speed_10m"],
