@@ -441,7 +441,7 @@ def _dadu_audio(ff, plan, kind, sound_urls, path):
         n = len(ins) // 6
         mix = "".join(f"[a{i}]" for i in range(n))
         filt.append(f"{mix}amix=inputs={n}:normalize=0:duration=longest,atrim=0:10,"
-                    f"afade=t=in:st=0:d=0.4,afade=t=out:st=9.2:d=0.8,alimiter=limit=0.9[out]")
+                    f"loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.4,afade=t=out:st=9.2:d=0.8[out]")
         subprocess.run([ff, "-y", "-loglevel", "error", *ins, "-filter_complex", ";".join(filt),
                         "-map", "[out]", "-ar", "44100", path], check=True)
         return path
