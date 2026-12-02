@@ -219,7 +219,7 @@ def _upload(path):
     return dict(name=os.path.basename(path), s3key=up["s3key"], s3_url=up["s3_url"])
 
 
-def prepare_daily():
+def prepare_daily(dadu_sound_urls=None):
     ff = bootstrap()
     render, story, music = _load("render"), _load("story"), _load("music")
     w = get_weather()
@@ -238,9 +238,10 @@ def prepare_daily():
     out["postcard"] = card["file"]
     out["postcard_caption"] = card["caption"]
     try:
-        dd = render_dadu(0, f"{OUTD}/dadu_story_{stamp}.mp4")
+        dd = render_dadu(0, f"{OUTD}/dadu_story_{stamp}.mp4", dadu_sound_urls)
         out["dadu_story"] = _upload(dd["path"])
         out["dadu_clip"] = dd["clip"]
+        out["dadu_sound"] = dd["sound"]
     except Exception as e:
         print("Дадука (сторис) не собран:", e)
     _save("pending_daily.json", out)
@@ -380,6 +381,113 @@ def mark_dadu_used(key):
     _save("dadu_used.json", u)
 
 
+# ---------- звуки природы и окружения (Epidemic Sound через Higgsfield) ----------
+# Лицензия: одно скачивание = один трек в одном видео. Поэтому для КАЖДОГО ролика
+# сессия заново вызывает Higgsfield download_sound_effect и передаёт свежие ссылки в sound_urls.
+SFX = {
+    "rain": "epidemic_sound:9c2dae4d-620a-4e8b-9861-041dcfabea07",       # дождь по асфальту
+    "downpour": "epidemic_sound:52cef977-d1b5-4010-9375-1e08fb6f1580",   # ливень
+    "storm": "epidemic_sound:9c6dfeb9-cf5a-4673-9343-816db869db16",      # ливень и раскаты грома
+    "wind": "epidemic_sound:df518cd5-5405-4789-a889-165634db5ca6",       # порывы ветра у моря
+    "sea": "epidemic_sound:daca59ee-59fe-4460-88de-d8860393da63",        # волны и чайки
+    "cafe": "epidemic_sound:eb67f0cb-52ee-4fae-8ace-497a65bd4465",       # уличное кафе
+    "market": "epidemic_sound:0741ffd6-8d51-444e-8e81-a21785216c04",     # рынок
+    "park": "epidemic_sound:0dfe0078-4495-4c93-b475-6a5c10010fe3",       # птицы в парке
+    "hill": "epidemic_sound:5e151bb2-9b1b-4a96-910a-45225eaf501b",       # птицы и ветер в деревьях
+    "fog": "epidemic_sound:d01b50e8-4eb9-4c0c-be2f-9e7fa086ff80",        # тихая гавань утром
+    "snow": "epidemic_sound:9ce683d4-f395-4c88-8e30-0acf8eb6efb6",       # тихий зимний ветер
+}
+LOC_SFX = {"promenade": "sea", "pier": "sea", "lighthouse": "sea", "colonnade": "sea", "beach": "sea",
+           "cafe": "cafe", "market": "market", "botanical": "park", "city_view": "hill"}
+WEATHER_SFX = {"rain": "rain", "downpour": "downpour", "storm": "storm", "wind": "wind", "fog": "fog", "snow": "snow"}
+
+
+def dadu_sounds(clip):
+    """Слои звука для ролика: [(sfx_key, громкость)]."""
+    loc = LOC_SFX.get(clip.get("location"), "sea")
+    w = WEATHER_SFX.get(clip["weather"])
+    if w:
+        layers = [(w, 1.0)]
+        if loc != "sea" or w in ("rain", "fog"):
+            layers.append((loc, 0.35))
+        return layers
+    return [(loc, 1.0)]  # пасмурно / ясно / тепло / холодно — звук места
+
+
+def plan_dadu(day_offset):
+    """Шаг 1: выбрать ролик и звуки. Возвращает sound_ids — их нужно скачать через Higgsfield download_sound_effect."""
+    bootstrap()
+    w = _weather_day(day_offset)
+    cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
+    clip = pick_dadu_clip(cat)
+    layers = dadu_sounds(clip)
+    plan = dict(date=datetime.date.today().isoformat(), day_offset=day_offset, clip=clip["key"], category=cat,
+                layers=[dict(key=k, gain=g, sound_id=SFX[k]) for k, g in layers])
+    _save(f"dadu_plan_{day_offset}.json", plan)
+    return dict(clip=clip["key"], category=cat, sound_ids=[l["sound_id"] for l in plan["layers"]])
+
+
+def _dadu_audio(ff, plan, kind, sound_urls, path):
+    """Микс звуков (без музыки). Если ссылок нет — синтез погоды кодом."""
+    if sound_urls:
+        ins, filt = [], []
+        for i, (layer, url) in enumerate(zip(plan["layers"], sound_urls)):
+            mp3 = f"{OUTD}/sfx_{i}.mp3"
+            r = requests.get(url, timeout=120)
+            r.raise_for_status()
+            open(mp3, "wb").write(r.content)
+            ins += ["-ss", "2", "-t", "11", "-i", mp3]
+            filt.append(f"[{i}:a]aresample=44100,aformat=channel_layouts=stereo,volume={layer['gain']}[a{i}]")
+        n = len(ins) // 6
+        mix = "".join(f"[a{i}]" for i in range(n))
+        filt.append(f"{mix}amix=inputs={n}:normalize=0:duration=longest,atrim=0:10,"
+                    f"afade=t=in:st=0:d=0.4,afade=t=out:st=9.2:d=0.8,alimiter=limit=0.9[out]")
+        subprocess.run([ff, "-y", "-loglevel", "error", *ins, "-filter_complex", ";".join(filt),
+                        "-map", "[out]", "-ar", "44100", path], check=True)
+        return path
+    return _synth_nature(kind, path)
+
+
+def _synth_nature(kind, path, seconds=10, sr=44100):
+    """Запасной звук без музыки: море, дождь, ветер, гром — синтез кодом."""
+    import numpy as np, wave
+    from scipy.signal import lfilter
+    rng = np.random.default_rng(datetime.date.today().toordinal())
+    n = seconds * sr
+    t = np.arange(n) / sr
+    lp = lambda x, a: lfilter([a], [1, a - 1], x)
+    out = np.zeros((n, 2))
+    for ch in (0, 1):  # море: медленные волны
+        swell = 0.55 + 0.45 * np.sin(2 * np.pi * (0.11 + 0.02 * ch) * t + rng.uniform(0, 6))
+        out[:, ch] += lp(rng.standard_normal(n), 0.05) * swell * 0.5
+    if kind in ("rain", "storm"):
+        for ch in (0, 1):
+            wn = rng.standard_normal(n)
+            out[:, ch] += (wn - lp(wn, 0.2)) * 0.12 + lp(rng.standard_normal(n), 0.1) * 0.3
+    if kind in ("cloudy", "fog", "storm", "snow"):
+        mod = 0.5 + 0.5 * np.sin(2 * np.pi * 0.09 * t) * np.sin(2 * np.pi * 0.05 * t + 1)
+        for ch in (0, 1):
+            out[:, ch] += lp(rng.standard_normal(n), 0.03) * mod * 0.6
+    if kind == "storm":
+        i0 = int(2.5 * sr)
+        L = n - i0
+        tt = np.arange(L) / sr
+        r = lp(lp(rng.standard_normal(L), 0.01), 0.02)
+        r = r / (np.abs(r).max() + 1e-9) * np.exp(-tt * 0.8) * (1 - np.exp(-tt * 25))
+        out[i0:, 0] += r
+        out[i0:, 1] += r * 0.9
+    f_in, f_out = int(0.4 * sr), int(0.8 * sr)
+    env = np.ones(n)
+    env[:f_in] = np.linspace(0, 1, f_in)
+    env[-f_out:] = np.linspace(1, 0, f_out)
+    out *= env[:, None]
+    out = out / (np.abs(out).max() + 1e-9) * 0.8
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes((out * 32767).astype("<i2").tobytes())
+    return path
+
+
 def _dadu_overlay(W, H, top, date_line, big, line2, path):
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
     k = W / 1080
@@ -407,14 +515,19 @@ def _dadu_overlay(W, H, top, date_line, big, line2, path):
     return path
 
 
-def render_dadu(day_offset, out_path):
-    """day_offset 0 — сторис «сегодня», 1 — Reels «на завтра»."""
+def render_dadu(day_offset, out_path, sound_urls=None):
+    """day_offset 0 — сторис «сегодня», 1 — Reels «на завтра». sound_urls — свежие ссылки Epidemic Sound
+    в порядке plan_dadu()['sound_ids']; без них звук погоды синтезируется кодом."""
     ff = bootstrap()
-    render, music = _load("render"), _load("music")
+    render = _load("render")
     w = _weather_day(day_offset)
     cond, kind = render.describe(w["code"])
-    cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
-    clip = pick_dadu_clip(cat)
+    plan = _state(f"dadu_plan_{day_offset}.json", None)
+    if not plan or plan.get("date") != datetime.date.today().isoformat():
+        plan_dadu(day_offset)
+        plan = _state(f"dadu_plan_{day_offset}.json", None)
+    lib = {c["key"]: c for c in json.load(open(f"{BASE}/dadu_library.json", encoding="utf-8"))}
+    clip, cat = lib[plan["clip"]], plan["category"]
     src = f"{OUTD}/dadu_{clip['key']}.mp4"
     if not os.path.exists(src):
         r = requests.get(clip["url"], timeout=180)
@@ -428,15 +541,18 @@ def render_dadu(day_offset, out_path):
         top, big = "ДАДУКА АБЗИ · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
         line2 = f"{cond} · осадки {w['precip']}%"
     ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, f"{OUTD}/dadu_ov.png")
-    wav = music.make_waltz(f"{OUTD}/dadu.wav", seconds=10, seed=w["date"].toordinal() + day_offset,
-                           mood="major" if kind in ("clear", "partly") else "minor")
+    if sound_urls and len(sound_urls) != len(plan["layers"]):
+        print("число ссылок не совпадает с планом — синтез звука")
+        sound_urls = None
+    wav = _dadu_audio(ff, plan, kind, sound_urls, f"{OUTD}/dadu.wav")
     subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, "-i", wav, "-filter_complex",
                     "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
                     "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]",
                     "-map", "[v]", "-map", "2:a", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
                     "-threads", "1", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
                     "-movflags", "+faststart", out_path], check=True)
-    return dict(path=out_path, weather=w, cond=cond, category=cat, clip=clip["key"])
+    return dict(path=out_path, weather=w, cond=cond, category=cat, clip=clip["key"],
+                sound="epidemic" if sound_urls else "synth")
 
 
 QUESTIONS = {"rain": "Зонт уже приготовили? ☔", "downpour": "Кто завтра останется дома? 🌧", "storm": "Берегите себя! ⛈",
@@ -445,9 +561,9 @@ QUESTIONS = {"rain": "Зонт уже приготовили? ☔", "downpour": 
              "cold": "Чем согреваетесь? ☕", "warm_sun": "Кто на пляж? 🌴"}
 
 
-def prepare_dadu_reel():
+def prepare_dadu_reel(sound_urls=None):
     stamp = datetime.date.today().isoformat()
-    res = render_dadu(1, f"{OUTD}/dadu_reel_{stamp}.mp4")
+    res = render_dadu(1, f"{OUTD}/dadu_reel_{stamp}.mp4", sound_urls)
     w, render = res["weather"], _load("render")
     T = render.fmt_temp
     caption = "\n".join([
@@ -455,7 +571,8 @@ def prepare_dadu_reel():
         f"{res['cond']}, от {T(w['tmin'])} до {T(w['tmax'])}, вероятность осадков {w['precip']}%, "
         f"ветер до {w['wind_kmh'] / 3.6:.0f} м/с.", "",
         QUESTIONS.get(res["category"], ""), "", AD_LINE, "", HASHTAGS + " #ДадукаАбзи"])
-    out = dict(caption=caption, clip=res["clip"], category=res["category"], reel=_upload(res["path"]))
+    out = dict(caption=caption, clip=res["clip"], category=res["category"], sound=res["sound"],
+               reel=_upload(res["path"]))
     _save("pending_dadu_reel.json", out)
     return out
 
