@@ -1,0 +1,283 @@
+"""Облачный конвейер для Composio workbench: «Погода в Сухуме + новость дня» → Instagram @kupiprodai_abh.
+
+Запуск в workbench (каждый раз, песочница может быть чистой):
+    import requests; exec(requests.get("https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/pipeline_cloud.py", timeout=60).text)
+    out = prepare_daily()          # пост + видеосторис, превью-ссылки
+    res = publish_pending()        # публикация (только после «да» пользователя)
+    out = prepare_reel_only();  publish_reel_pending()
+
+Использует хелперы workbench: invoke_llm, upload_local_file, run_composio_tool.
+"""
+import os, re, json, sys, io, time, datetime, subprocess, importlib.util
+import requests
+
+RAW = "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/"
+BASE = "/mnt/files/sukhum"
+OUTD = "/tmp/sukhum_out"
+IG_USER = "29384741381191902"
+HANDLE = "@kupiprodai_abh"
+AD_LINE = "🛒 Продаёте или ищете что-то в Абхазии? Пишите в директ — разместим ваше объявление."
+HASHTAGS = "#Сухум #Абхазия #погодаСухум #Apsny #новостиАбхазии #Sukhum"
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
+FILES = ["render.py", "story.py", "music.py", "postcards.json",
+         "fonts/Montserrat.ttf", "fonts/Lora_400Regular_Italic.ttf", "fonts/Lora_500Medium.ttf",
+         "fonts/Lora_700Bold.ttf", "fonts/PlayfairDisplay_900Black_Italic.ttf"]
+
+
+# ================= окружение =================
+def bootstrap(force=False):
+    """Скачивает код и шрифты с GitHub в песочницу (если их нет), готовит ffmpeg."""
+    for d in (BASE, BASE + "/fonts", BASE + "/postcards", OUTD):
+        os.makedirs(d, exist_ok=True)
+    for f in FILES:
+        p = os.path.join(BASE, f)
+        if force or not os.path.exists(p) or os.path.getsize(p) == 0:
+            r = requests.get(RAW + f, timeout=60)
+            r.raise_for_status()
+            open(p, "wb").write(r.content)
+    try:
+        import imageio_ffmpeg  # noqa
+    except ImportError:
+        subprocess.run("pip install -q imageio-ffmpeg", shell=True)
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, f"{BASE}/{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _state(name, default):
+    try:
+        return json.load(open(f"{BASE}/{name}", encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _save(name, value):
+    json.dump(value, open(f"{BASE}/{name}", "w", encoding="utf-8"), ensure_ascii=False)
+
+
+# ================= погода =================
+def get_weather():
+    r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=30, params=dict(
+        latitude=43.0015, longitude=41.0234, timezone="Europe/Moscow", forecast_days=1,
+        current="temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m",
+        daily="temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max")).json()
+    c, d = r["current"], r["daily"]
+    return dict(date=datetime.date.fromisoformat(d["time"][0]), temp=c["temperature_2m"],
+                feels=c["apparent_temperature"], code=c["weather_code"], wind_kmh=c["wind_speed_10m"],
+                humidity=c["relative_humidity_2m"], tmin=d["temperature_2m_min"][0],
+                tmax=d["temperature_2m_max"][0], sunrise=d["sunrise"][0][-5:], sunset=d["sunset"][0][-5:],
+                precip=d["precipitation_probability_max"][0] or 0)
+
+
+# ================= новости =================
+def _strip(h):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).strip()
+
+
+def _scan(url, pattern, prefix, source):
+    html = requests.get(url, headers=UA, timeout=30).text
+    out, seen = [], set()
+    for m in re.finditer(pattern, html, re.S):
+        u = m.group(1)
+        u = u if u.startswith("http") else prefix + u
+        t = _strip(m.group(2))
+        if len(t) > 25 and u not in seen:
+            seen.add(u)
+            out.append(dict(title=t, url=u, source=source))
+    return out
+
+
+def headlines():
+    items = []
+    for args in [("https://sputnik-abkhazia.ru/", r'<a[^>]+href="((?:https://sputnik-abkhazia\.ru)?/20\d{6}/[^"]+\.html)"[^>]*>(.*?)</a>',
+                  "https://sputnik-abkhazia.ru", "Sputnik Абхазия"),
+                 ("https://abkhazinform.com/", r'<a[^>]+href="((?:https://abkhazinform\.com)?/item/[^"]+)"[^>]*>(.*?)</a>',
+                  "https://abkhazinform.com", "Абхазинформ")]:
+        try:
+            items += _scan(*args)[:15]
+        except Exception as e:
+            print("news err", args[3], e)
+    return items
+
+
+def article_lead(url):
+    try:
+        html = requests.get(url, headers=UA, timeout=30).text
+        ps = [_strip(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", html, re.S)]
+        return " ".join(p for p in ps if len(p) > 60)[:1500]
+    except Exception:
+        return ""
+
+
+def _json(txt):
+    return json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
+
+
+def pick_news():
+    used = set(_state("used_news.json", []))
+    items = [i for i in headlines() if i["url"] not in used][:20]
+    if not items:
+        raise RuntimeError("нет свежих новостей")
+    listing = "\n".join(f"{k}. [{i['source']}] {i['title']}" for k, i in enumerate(items))
+    res, err = invoke_llm("Ты редактор городского Instagram-аккаунта о Сухуме (погода + одна новость дня). "
+        "Из списка заголовков абхазских СМИ выбери ОДНУ новость, самую интересную жителям и гостям Сухума/Абхазии: "
+        "городская жизнь, инфраструктура, культура, спорт, экономика, социальные темы. "
+        "Избегай трагедий, криминала, некрологов и острой партийной политики, если есть альтернатива. "
+        'Ответь ТОЛЬКО JSON: {"index": число}\n\n' + listing)
+    idx = 0 if err else int(_json(res)["index"])
+    it = items[max(0, min(idx, len(items) - 1))]
+    lead = article_lead(it["url"])
+    res2, err2 = invoke_llm("Перескажи новость СВОИМИ словами. 'card': 1 предложение, максимум 130 символов, нейтрально, "
+        "без кавычек, не копируй фразы оригинала длиннее 4 слов. 'caption': 2-3 предложения подробнее (до 350 символов), "
+        'тоже своими словами, без оценок. Ответь ТОЛЬКО JSON: {"card": "...", "caption": "..."}\n\n'
+        + f"Заголовок: {it['title']}\nТекст: {lead}")
+    if err2:
+        raise RuntimeError(err2)
+    j = _json(res2)
+    return dict(it, card=j["card"].strip(), caption=j["caption"].strip())
+
+
+def mark_used(url):
+    u = _state("used_news.json", [])
+    u.append(url)
+    _save("used_news.json", u[-300:])
+
+
+def build_caption(render, w, n):
+    cond, _ = render.describe(w["code"])
+    T = render.fmt_temp
+    return "\n".join([
+        f"Погода в Сухуме · {render.date_line(w['date'])}", "",
+        f"Сейчас {T(w['temp'])}, {cond.lower()}. Днём от {T(w['tmin'])} до {T(w['tmax'])}, "
+        f"ветер {w['wind_kmh'] / 3.6:.0f} м/с, вероятность осадков {w['precip']}%.", "",
+        f"Новость дня: {n['caption']}", f"Источник: {n['source']}", "",
+        AD_LINE, "", HASHTAGS])
+
+
+# ================= открытки (качаются по одной, по требованию) =================
+def pick_postcard():
+    idx = [x for x in json.load(open(f"{BASE}/postcards.json", encoding="utf-8")) if x.get("enabled", True)]
+    rejected = set(_state("rejected_postcards.json", []))
+    idx = [x for x in idx if x["file"] not in rejected]
+    used = _state("used_postcards.json", [])
+    fresh = [x for x in idx if x["file"] not in used] or idx
+    for x in fresh:
+        dst = f"{BASE}/postcards/{x['file']}"
+        if os.path.exists(dst):
+            return x
+        try:
+            s = requests.Session()
+            s.headers["User-Agent"] = "SukhumWeatherCard/1.0 (Instagram kupiprodai_abh)"
+            q = s.get("https://commons.wikimedia.org/w/api.php", timeout=30, params=dict(
+                action="query", titles=x["title"], prop="imageinfo", iiprop="url", format="json")).json()
+            url = list(q["query"]["pages"].values())[0]["imageinfo"][0]["url"]
+            for attempt in range(4):
+                r = s.get(url, timeout=60)
+                if r.status_code == 200:
+                    from PIL import Image
+                    im = Image.open(io.BytesIO(r.content)).convert("RGB")
+                    im.thumbnail((2000, 2000))
+                    im.save(dst, quality=92)
+                    return x
+                time.sleep(8 * (attempt + 1))
+        except Exception as e:
+            print("postcard err", x["file"], e)
+    raise RuntimeError("не удалось скачать ни одной открытки")
+
+
+def reject_postcard(file):
+    r = _state("rejected_postcards.json", [])
+    r.append(file)
+    _save("rejected_postcards.json", r)
+
+
+# ================= сборка =================
+def _upload(path):
+    up, err = upload_local_file(path)
+    if err:
+        raise RuntimeError(err)
+    up = up.get("data", up)
+    return dict(name=os.path.basename(path), s3key=up["s3key"], s3_url=up["s3_url"])
+
+
+def prepare_daily():
+    ff = bootstrap()
+    render, story, music = _load("render"), _load("story"), _load("music")
+    w = get_weather()
+    n = pick_news()
+    data = dict(w, news_text=n["card"], news_source=n["source"], handle=HANDLE)
+    cond, kind = render.describe(w["code"])
+    stamp = w["date"].isoformat()
+    out = dict(date=stamp, caption=build_caption(render, w, n), news_url=n["url"], news_title=n["title"], card=n["card"])
+    out["post"] = _upload(render.render_post(data, f"{OUTD}/post_{stamp}.jpg"))
+    card = pick_postcard()
+    sj = story.render_story(data, cond, kind, f"{BASE}/postcards/{card['file']}", card["caption"], f"{OUTD}/story_{stamp}.jpg")
+    wav = music.make_waltz(f"{OUTD}/story_{stamp}.wav", seed=w["date"].toordinal(),
+                           mood="major" if kind in ("clear", "partly") else "minor")
+    out["story"] = _upload(music.story_video(sj, wav, f"{OUTD}/story_{stamp}.mp4", ffmpeg=ff))
+    out["story_preview"] = _upload(sj)
+    out["postcard"] = card["file"]
+    out["postcard_caption"] = card["caption"]
+    _save("pending_daily.json", out)
+    return out
+
+
+def prepare_reel_only():
+    ff = bootstrap()
+    render = _load("render")
+    w = get_weather()
+    n = pick_news()
+    data = dict(w, news_text=n["card"], news_source=n["source"], handle=HANDLE)
+    stamp = w["date"].isoformat()
+    out = dict(date=stamp, caption=build_caption(render, w, n), news_url=n["url"], news_title=n["title"], card=n["card"])
+    out["reel"] = _upload(render.render_reel(data, f"{OUTD}/reel_{stamp}.mp4", ffmpeg=ff))
+    _save("pending_reel.json", out)
+    return out
+
+
+# ================= публикация =================
+def _publish(container_args):
+    r, err = run_composio_tool("INSTAGRAM_POST_IG_USER_MEDIA", dict(ig_user_id=IG_USER, **container_args))
+    if err or not r.get("data", {}).get("id"):
+        raise RuntimeError(f"container: {err or r}")
+    r2, err2 = run_composio_tool("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
+                                 dict(ig_user_id=IG_USER, creation_id=r["data"]["id"], max_wait_seconds=240))
+    if err2 or not r2.get("data", {}).get("id"):
+        raise RuntimeError(f"publish: {err2 or r2}")
+    mid = r2["data"]["id"]
+    m, _ = run_composio_tool("INSTAGRAM_GET_IG_MEDIA", dict(ig_media_id=mid, fields="id,permalink"))
+    return dict(id=mid, permalink=(m or {}).get("data", {}).get("permalink"))
+
+
+def publish_pending(parts=("post", "story")):
+    p = _state("pending_daily.json", None)
+    if not p:
+        raise RuntimeError("нечего публиковать — сначала prepare_daily()")
+    res = {}
+    if "post" in parts:
+        res["post"] = _publish(dict(caption=p["caption"], image_file=dict(
+            name=p["post"]["name"], mimetype="image/jpeg", s3key=p["post"]["s3key"])))
+        mark_used(p["news_url"])
+    if "story" in parts:
+        res["story"] = _publish(dict(media_type="STORIES", video_file=dict(
+            name=p["story"]["name"], mimetype="video/mp4", s3key=p["story"]["s3key"])))
+        u = _state("used_postcards.json", [])
+        u.append(p["postcard"])
+        _save("used_postcards.json", u)
+    return res
+
+
+def publish_reel_pending():
+    p = _state("pending_reel.json", None)
+    if not p:
+        raise RuntimeError("нечего публиковать — сначала prepare_reel_only()")
+    r = _publish(dict(media_type="REELS", share_to_feed=True, caption=p["caption"], video_file=dict(
+        name=p["reel"]["name"], mimetype="video/mp4", s3key=p["reel"]["s3key"])))
+    mark_used(p["news_url"])
+    return r
