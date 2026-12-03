@@ -1,4 +1,4 @@
-"""Облачный конвейер для Composio workbench: «Погода в Сухуме + новость дня» → Instagram @kupiprodai_abh.
+"""Облачный конвейер для Composio workbench: «Погода в Сухуме + новость дня» → Instagram @sukhumskiy_vestnik_ («Сухумскій Вѣстникъ», бывший @kupiprodai_abh).
 
 Запуск в workbench (каждый раз, песочница может быть чистой):
     import requests; exec(requests.get("https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/pipeline_cloud.py", timeout=60).text)
@@ -15,8 +15,35 @@ RAW = "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum
 BASE = "/mnt/files/sukhum"
 OUTD = "/tmp/sukhum_out"
 IG_USER = "29384741381191902"
-HANDLE = "@kupiprodai_abh"
-AD_LINE = "🛒 Продаёте или ищете что-то в Абхазии? Пишите в директ — разместим ваше объявление."
+HANDLE = "@sukhumskiy_vestnik_"
+# 03.12.2026: объявления «купи-продай» убраны из подписей (решение Vito: сначала новости,
+# объявления — когда вырастет аудитория). Переменная оставлена пустой для совместимости с vestnik_patch.
+AD_LINE = ""
+_AD_MARKERS = ("разместим ваше объявление", "Продаёте или ищете", "купи-продай", "купи продай")
+
+
+def clean_caption(text):
+    """Убирает строку объявлений и старый адрес, схлопывает лишние пустые строки и повторы."""
+    if not text:
+        return text
+    text = text.replace("@kupiprodai_abh", "@sukhumskiy_vestnik_")
+    out, seen = [], set()
+    for line in text.split("\n"):
+        if any(m.lower() in line.lower() for m in _AD_MARKERS):
+            continue
+        key = line.strip()
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        if not key and out and not out[-1].strip():
+            continue
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    while out and not out[0].strip():
+        out.pop(0)
+    return "\n".join(out)
 HASHTAGS = "#Сухум #Абхазия #погодаСухум #Apsny #новостиАбхазии #Sukhum"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
 FILES = ["render.py", "story.py", "music.py", "postcards.json", "dadu_library.json",
@@ -170,7 +197,7 @@ def build_caption(render, w, n):
         f"Сейчас {T(w['temp'])}, {cond.lower()}. Днём от {T(w['tmin'])} до {T(w['tmax'])}, "
         f"ветер {w['wind_kmh'] / 3.6:.0f} м/с, вероятность осадков {w['precip']}%.", "",
         f"Новость дня: {n['caption']}", f"Источник: {n['source']}", "",
-        AD_LINE, "", HASHTAGS])
+        HASHTAGS])
 
 
 # ================= открытки (качаются по одной, по требованию) =================
@@ -186,7 +213,7 @@ def pick_postcard():
             return x
         try:
             s = requests.Session()
-            s.headers["User-Agent"] = "SukhumWeatherCard/1.0 (Instagram kupiprodai_abh)"
+            s.headers["User-Agent"] = "SukhumWeatherCard/1.0 (Instagram sukhumskiy_vestnik_)"
             q = s.get("https://commons.wikimedia.org/w/api.php", timeout=30, params=dict(
                 action="query", titles=x["title"], prop="imageinfo", iiprop="url", format="json")).json()
             url = list(q["query"]["pages"].values())[0]["imageinfo"][0]["url"]
@@ -227,7 +254,7 @@ def prepare_daily(dadu_sound_urls=None):
     data = dict(w, news_text=n["card"], news_source=n["source"], handle=HANDLE)
     cond, kind = render.describe(w["code"])
     stamp = w["date"].isoformat()
-    out = dict(date=stamp, caption=build_caption(render, w, n), news_url=n["url"], news_title=n["title"], card=n["card"])
+    out = dict(date=stamp, caption=clean_caption(build_caption(render, w, n)), news_url=n["url"], news_title=n["title"], card=n["card"])
     out["post"] = _upload(render.render_post(data, f"{OUTD}/post_{stamp}.jpg"))
     card = pick_postcard()
     sj = story.render_story(data, cond, kind, f"{BASE}/postcards/{card['file']}", card["caption"], f"{OUTD}/story_{stamp}.jpg")
@@ -255,7 +282,7 @@ def prepare_reel_only():
     n = pick_news()
     data = dict(w, news_text=n["card"], news_source=n["source"], handle=HANDLE)
     stamp = w["date"].isoformat()
-    out = dict(date=stamp, caption=build_caption(render, w, n), news_url=n["url"], news_title=n["title"], card=n["card"])
+    out = dict(date=stamp, caption=clean_caption(build_caption(render, w, n)), news_url=n["url"], news_title=n["title"], card=n["card"])
     out["reel"] = _upload(render.render_reel(data, f"{OUTD}/reel_{stamp}.mp4", ffmpeg=ff))
     _save("pending_reel.json", out)
     return out
@@ -263,6 +290,8 @@ def prepare_reel_only():
 
 # ================= публикация =================
 def _publish(container_args):
+    if container_args.get("caption"):
+        container_args = dict(container_args, caption=clean_caption(container_args["caption"]))
     r, err = run_composio_tool("INSTAGRAM_POST_IG_USER_MEDIA", dict(ig_user_id=IG_USER, **container_args))
     if err or not r.get("data", {}).get("id"):
         raise RuntimeError(f"container: {err or r}")
@@ -570,8 +599,8 @@ def prepare_dadu_reel(sound_urls=None):
         f"Дадука Абзи — погода в Сухуме на завтра, {render.date_line(w['date'])}", "",
         f"{res['cond']}, от {T(w['tmin'])} до {T(w['tmax'])}, вероятность осадков {w['precip']}%, "
         f"ветер до {w['wind_kmh'] / 3.6:.0f} м/с.", "",
-        QUESTIONS.get(res["category"], ""), "", AD_LINE, "", HASHTAGS + " #ДадукаАбзи"])
-    out = dict(caption=caption, clip=res["clip"], category=res["category"], sound=res["sound"],
+        QUESTIONS.get(res["category"], ""), "", HASHTAGS + " #ДадукаАбзи"])
+    out = dict(caption=clean_caption(caption), clip=res["clip"], category=res["category"], sound=res["sound"],
                reel=_upload(res["path"]))
     _save("pending_dadu_reel.json", out)
     return out
