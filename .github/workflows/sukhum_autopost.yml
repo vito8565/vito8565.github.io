@@ -1,0 +1,114 @@
+name: Sukhum Vestnik Autopost
+
+on:
+  schedule:
+    # 08:40 MSK (UTC+3) ежедневно: утренний пост + сторис Дадуки + сторис с открыткой и вальсом
+    - cron: "40 5 * * *"
+    # 12:20 MSK (UTC+3) через день (нечётные числа): «Прогулки по старому Сухуму»
+    - cron: "20 9 1-31/2 * *"
+    # 18:10 MSK (UTC+3) ежедневно: вечерний Reels Дадуки «погода на завтра»
+    - cron: "10 15 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Режим запуска"
+        required: true
+        default: "daily"
+        type: choice
+        options:
+          - daily
+          - progulki
+          - dadu_reel
+      dry_run:
+        description: "Тестовый прогон (без публикации и без сохранения состояния)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sukhum-autopost-${{ github.event.schedule || inputs.mode || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: sukhum-autopost/requirements.txt
+
+      - name: Install system & Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install --no-cache-dir -r sukhum-autopost/requirements.txt
+
+      - name: Determine mode
+        id: cfg
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+            DRY="${{ inputs.dry_run }}"
+          else
+            case "${{ github.event.schedule }}" in
+              "40 5 * * *") MODE="daily" ;;
+              "20 9 1-31/2 * *") MODE="progulki" ;;
+              "10 15 * * *") MODE="dadu_reel" ;;
+              *) echo "Unknown schedule: ${{ github.event.schedule }}" >&2; exit 1 ;;
+            esac
+            DRY="false"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$DRY" >> "$GITHUB_OUTPUT"
+
+      - name: Run autopost (${{ steps.cfg.outputs.mode }})
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARGS=("${{ steps.cfg.outputs.mode }}")
+          if [ "${{ steps.cfg.outputs.dry_run }}" = "true" ]; then
+            ARGS+=("--dry-run")
+          fi
+          python sukhum-autopost/run_autopost.py "${ARGS[@]}"
+
+      - name: Upload preview artifacts on dry-run
+        if: steps.cfg.outputs.dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sukhum-${{ steps.cfg.outputs.mode }}-preview
+          path: /tmp/sukhum_autopost_out/*
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Commit updated state
+        if: steps.cfg.outputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sukhum-autopost/state/*.json
+          if git diff --cached --quiet; then
+            echo "No state changes to commit."
+            exit 0
+          fi
+          git commit -m "autopost(${{ steps.cfg.outputs.mode }}): update state [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 3
+          done
+          exit 1
