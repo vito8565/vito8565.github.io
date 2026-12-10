@@ -1,0 +1,56 @@
+name: Vestnik - Instagram read-only preflight
+on:
+  push:
+    branches: [vestnik/instagram-preflight]
+    paths: [.github/workflows/vestnik_ig_readonly.yml]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check destination and publishing quota without posting
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IMGBB_API_KEY: ${{ secrets.IMGBB_API_KEY }}
+          IG_API_HOST: ${{ vars.IG_API_HOST }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          target = "29384741381191902"
+          user = "sukhumskiy_vestnik_"
+          tok = os.getenv("IG_ACCESS_TOKEN","")
+          print(json.dumps({"media_staging_configured": bool(os.getenv("IMGBB_API_KEY")), "read_only": True}))
+          if not tok or os.getenv("IG_USER_ID","") not in ("",target):
+              raise SystemExit("Missing token or unexpected Instagram ID.")
+          host = os.getenv("IG_API_HOST","") or ("https://graph.instagram.com/v22.0" if tok.startswith("IGAA") else "https://graph.facebook.com/v22.0")
+          if not re.fullmatch(r"https://graph\.(instagram|facebook)\.com/v\d+\.\d+",host):
+              raise SystemExit("Unsupported Meta endpoint.")
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          def check(path):
+              try:
+                  req=Request(host+"/"+path,headers={"Authorization":"Bearer "+tok})
+                  with build_opener(NoRedirect).open(req,timeout=20) as r:
+                      return json.load(r)
+              except HTTPError as e:
+                  try: code=json.loads(e.read(4096)).get("error",{}).get("code","unknown")
+                  except Exception: code="unknown"
+                  raise SystemExit(f"Meta preflight HTTP {e.code}, code {code}.") from None
+              except (URLError,TimeoutError):
+                  raise SystemExit("Meta connection did not complete.") from None
+          account=check(target+"?fields=id%2Cusername")
+          if str(account.get("id"))!=target or account.get("username","").casefold()!=user:
+              raise SystemExit("Instagram account mismatch.")
+          print("Verified Instagram destination @"+user)
+          result=check(target+"/content_publishing_limit?fields=quota_usage%2Cconfig")
+          if not isinstance(result.get("data"),list) or not result["data"]:
+              raise SystemExit("Could not verify the publishing limit.")
+          row=result["data"][0]
+          print(json.dumps({"quota_used":row.get("quota_usage"),"quota_total":row.get("config",{}).get("quota_total"),"published":False}))
+          PY
