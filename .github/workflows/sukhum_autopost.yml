@@ -1,13 +1,10 @@
 name: Sukhum Vestnik Autopost
 
 on:
+  # Daily feed, Stories and weather Reels are scheduled outside GitHub.
   schedule:
-    # 08:40 MSK (UTC+3) ежедневно: утренний пост + сторис Дадуки + сторис с открыткой и вальсом
-    - cron: "40 5 * * *"
     # 12:20 MSK (UTC+3) через день (нечётные числа): «Прогулки по старому Сухуму»
     - cron: "20 9 1-31/2 * *"
-    # 18:10 MSK (UTC+3) ежедневно: вечерний Reels Дадуки «погода на завтра»
-    - cron: "10 15 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -63,9 +60,7 @@ jobs:
             DRY="${{ inputs.dry_run }}"
           else
             case "${{ github.event.schedule }}" in
-              "40 5 * * *") MODE="daily" ;;
               "20 9 1-31/2 * *") MODE="progulki" ;;
-              "10 15 * * *") MODE="dadu_reel" ;;
               *) echo "Unknown schedule: ${{ github.event.schedule }}" >&2; exit 1 ;;
             esac
             DRY="false"
