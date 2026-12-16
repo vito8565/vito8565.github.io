@@ -1,0 +1,182 @@
+[
+  {
+    "index": 0,
+    "key": "sc_rain_1",
+    "weather": "rain",
+    "location": "promenade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/rain_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 1,
+    "key": "sc_rain_2",
+    "weather": "rain",
+    "location": "cafe",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/rain_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 2,
+    "key": "sc_rain_3",
+    "weather": "rain",
+    "location": "pier",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/rain_3.mp4",
+    "enabled": true
+  },
+  {
+    "index": 3,
+    "key": "sc_rain_4",
+    "weather": "rain",
+    "location": "botanical",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/rain_4.mp4",
+    "enabled": true
+  },
+  {
+    "index": 4,
+    "key": "sc_overcast_1",
+    "weather": "overcast",
+    "location": "lighthouse",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/overcast_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 5,
+    "key": "sc_overcast_2",
+    "weather": "overcast",
+    "location": "promenade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/overcast_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 6,
+    "key": "sc_overcast_3",
+    "weather": "overcast",
+    "location": "city_view",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/overcast_3.mp4",
+    "enabled": true
+  },
+  {
+    "index": 7,
+    "key": "sc_cool_1",
+    "weather": "cool_clear",
+    "location": "botanical",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/cool_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 8,
+    "key": "sc_cool_2",
+    "weather": "cool_clear",
+    "location": "promenade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/cool_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 9,
+    "key": "sc_cool_3",
+    "weather": "cool_clear",
+    "location": "city_view",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/cool_3.mp4",
+    "enabled": true
+  },
+  {
+    "index": 10,
+    "key": "sc_cold_1",
+    "weather": "cold",
+    "location": "cafe",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/cold_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 11,
+    "key": "sc_cold_2",
+    "weather": "cold",
+    "location": "market",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/cold_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 12,
+    "key": "sc_wind_1",
+    "weather": "wind",
+    "location": "lighthouse",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/wind_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 13,
+    "key": "sc_wind_2",
+    "weather": "wind",
+    "location": "pier",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/wind_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 14,
+    "key": "sc_downpour_1",
+    "weather": "downpour",
+    "location": "colonnade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/downpour_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 15,
+    "key": "sc_downpour_2",
+    "weather": "downpour",
+    "location": "promenade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/downpour_2.mp4",
+    "enabled": true
+  },
+  {
+    "index": 16,
+    "key": "sc_storm_1",
+    "weather": "storm",
+    "location": "lighthouse",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/storm_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 17,
+    "key": "sc_snow_1",
+    "weather": "snow",
+    "location": "city_view",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/snow_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 18,
+    "key": "sc_fog_1",
+    "weather": "fog",
+    "location": "promenade",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/fog_1.mp4",
+    "enabled": true
+  },
+  {
+    "index": 19,
+    "key": "sc_warm_1",
+    "weather": "warm_sun",
+    "location": "beach",
+    "job_id": null,
+    "url": "https://raw.githubusercontent.com/vito8565/vito8565.github.io/main/sukhum-autopost/sukhumchanin/warm_1.mp4",
+    "enabled": true
+  }
+]
