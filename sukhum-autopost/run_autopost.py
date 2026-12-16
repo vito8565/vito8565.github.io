@@ -547,8 +547,10 @@ def render_dadu(day_offset, out_path, ff):
     cond, kind = render.describe(w["code"])
     cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
     clip, used_cat = pick_dadu_clip(cat)
-    src = os.path.join(OUT_DIR, f"dadu_src_{clip['key']}.mp4")
-    if not os.path.exists(src):
+    src = os.path.join(HERE, clip["file"])
+    if not os.path.isfile(src):
+        # Support deployments that fetch only the scripts and manifest.
+        src = os.path.join(OUT_DIR, f"dadu_src_{clip['key']}.mp4")
         r = requests.get(clip["url"], timeout=180)
         r.raise_for_status()
         with open(src, "wb") as f:

@@ -1,17 +1,17 @@
 # Сухумчанин · Подвижные сцены
 
-В run_autopost.py для Stories и Reels используется [каталог анимаций](../sukhumchanin_motion.json). Видео на CDN Higgsfield, 5 секунд, исходный звук. Панель прогноза занимает отдельные верхние 480 пикселей. Имена команд и файла истории сохранены для совместимости.
+В run_autopost.py для Stories и Reels используется [каталог анимаций](../sukhumchanin_motion.json). Оригиналы в папке [motion](motion), [контрольные суммы SHA-256](motion/SHA256SUMS), 5 секунд, исходный звук. Панель прогноза занимает отдельные верхние 480 пикселей. Имена команд и файла истории сохранены для совместимости.
 
-- [rain · cafe](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_113251_2c3d1572-be07-4a52-be07-18650873d8ce.mp4)
-- [overcast · lighthouse](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_008d36a1-735c-41d1-a613-7e9f25f3fd0d.mp4)
-- [cool_clear · botanical](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_1b67c36b-43c7-456a-9c0e-b2ce79af4fd7.mp4)
-- [cold · cafe](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_fe78e4d0-6c9f-44e3-ba0a-e2516a293840.mp4)
-- [wind · lighthouse](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114722_348891a9-c4d6-40c0-a0b1-d7f9066abec1.mp4)
-- [downpour · colonnade](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114721_6e3c4d2b-ec80-4920-bb43-15d5263cb507.mp4)
-- [storm · lighthouse](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114727_3bce85dc-73c0-46fb-bfb7-1413ecb29bd7.mp4)
-- [snow · city_view](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114728_78b2e3fa-db97-496f-8306-90adda64e56e.mp4)
-- [fog · promenade](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114729_9c273430-7c08-4a8d-9337-9331216d458e.mp4)
-- [warm_sun · beach](https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114727_e98ae1b6-790d-4356-8411-33f53091098f.mp4)
+- [rain · cafe](motion/sc_rain_2_live.mp4)
+- [overcast · lighthouse](motion/sc_overcast_1_live.mp4)
+- [cool_clear · botanical](motion/sc_cool_1_live.mp4)
+- [cold · cafe](motion/sc_cold_1_live.mp4)
+- [wind · lighthouse](motion/sc_wind_1_live.mp4)
+- [downpour · colonnade](motion/sc_downpour_1_live.mp4)
+- [storm · lighthouse](motion/sc_storm_1_live.mp4)
+- [snow · city_view](motion/sc_snow_1_live.mp4)
+- [fog · promenade](motion/sc_fog_1_live.mp4)
+- [warm_sun · beach](motion/sc_warm_1_live.mp4)
 
 ## Исходные сцены
 
