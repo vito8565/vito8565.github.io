@@ -1,0 +1,43 @@
+name: Archive verified weather clips
+on:
+  push:
+    branches: [archive-sukhum-motion-d0c07f]
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the ten original MP4s
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sukhum-autopost/sukhumchanin/motion
+          cd sukhum-autopost/sukhumchanin/motion
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_113251_2c3d1572-be07-4a52-be07-18650873d8ce.mp4' -o sc_rain_2_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_008d36a1-735c-41d1-a613-7e9f25f3fd0d.mp4' -o sc_overcast_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_1b67c36b-43c7-456a-9c0e-b2ce79af4fd7.mp4' -o sc_cool_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114720_fe78e4d0-6c9f-44e3-ba0a-e2516a293840.mp4' -o sc_cold_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114722_348891a9-c4d6-40c0-a0b1-d7f9066abec1.mp4' -o sc_wind_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114721_6e3c4d2b-ec80-4920-bb43-15d5263cb507.mp4' -o sc_downpour_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114727_3bce85dc-73c0-46fb-bfb7-1413ecb29bd7.mp4' -o sc_storm_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114728_78b2e3fa-db97-496f-8306-90adda64e56e.mp4' -o sc_snow_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114729_9c273430-7c08-4a8d-9337-9331216d458e.mp4' -o sc_fog_1_live.mp4
+          curl --retry 3 -fsSL 'https://d8j0ntlcm91z4.cloudfront.net/user_31ajECuzonseKtldFxvWZB0dmf8/hf_20261216_114727_e98ae1b6-790d-4356-8411-33f53091098f.mp4' -o sc_warm_1_live.mp4
+          sha256sum -c - <<'SUMS'
+          d8f053f3bc4ca1da615c6be4721a2a22e2d0eb4fbc512a2ba27de9812691c0e4  sc_overcast_1_live.mp4
+          cf9315a03d59861ebdba33ed64ca36aae2588704f0d7e39867819080711a8d7b  sc_cool_1_live.mp4
+          7ad827dc53c24af24493eef33387a5a06df0b7d71a5252b2ebd3dd5ed4d947ab  sc_warm_1_live.mp4
+          4a4105e37a54d26d44e4da2772c6b0c42b23bcfdda05a30a2ba01ac0bcce54a3  sc_snow_1_live.mp4
+          d204d1ef316813ff5e3a7fe7b977dc87a2af9f84abbb3cf2831d3eee063ecfde  sc_storm_1_live.mp4
+          644d52a31f29ac2a48f9c7e54e05f015665f8433753e40d79b2ac186d75a25c6  sc_cold_1_live.mp4
+          621be71247a067329c152f031a820b780ba19425bf7dc6d5ce3044b2d7763b1f  sc_fog_1_live.mp4
+          74868caeaa126fc9c03028cd735ad3ea9a814a78400e3d5d28d5d74f2d483168  sc_rain_2_live.mp4
+          688fba2cdf428f718a1a191d83d3823713bbcf919d9dfac7caeaff454a81cae3  sc_wind_1_live.mp4
+          08d5eb1ea78417ce1485ec3b9d6f9e82daf76495aa7e25d8c377c1c7256e110f  sc_downpour_1_live.mp4
+          SUMS
+          git add -- *.mp4
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Archive ten verified weather videos'
+          git push origin HEAD:refs/heads/archive-sukhum-motion-d0c07f
