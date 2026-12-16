@@ -425,7 +425,7 @@ def mark_postcard_used(filename):
     _save_state("used_postcards.json", used[-200:])
 
 
-# ================= Дадука Абзи =================
+# ================= Сухумчанин =================
 def dadu_category(code, tmax, wind_kmh):
     code = int(code)
     if code >= 95:
@@ -450,7 +450,7 @@ def dadu_category(code, tmax, wind_kmh):
 
 
 def pick_dadu_clip(category):
-    with open(os.path.join(HERE, "dadu_library.json"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "sukhumchanin_motion.json"), encoding="utf-8") as f:
         lib = [c for c in json.load(f) if c.get("url") and c.get("enabled", True)]
     used = _load_state("dadu_used.json", {})
     today = msk_today()
@@ -555,10 +555,10 @@ def render_dadu(day_offset, out_path, ff):
             f.write(r.content)
     T = render.fmt_temp
     if day_offset == 0:
-        top, big = "ДАДУКА АБЗИ · ПОГОДА СЕГОДНЯ", T(w["now"])
+        top, big = "СУХУМЧАНИН · ПОГОДА СЕГОДНЯ", T(w["now"])
         line2 = f"{cond} · днём {T(w['tmin'])}…{T(w['tmax'])}"
     else:
-        top, big = "ДАДУКА АБЗИ · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
+        top, big = "СУХУМЧАНИН · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
         line2 = f"{cond} · осадки {w['precip']}%"
     if clip["key"].startswith("sc_"):
         from sukhumchanin_layout import FILTER, banner
@@ -569,12 +569,16 @@ def render_dadu(day_offset, out_path, ff):
         layout = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
                   "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]")
         ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, os.path.join(OUT_DIR, "dadu_ov.png"))
-    wav = _synth_nature(kind, os.path.join(OUT_DIR, "dadu_sfx.wav"))
+    if clip.get("native_audio"):
+        audio_inputs, audio_map = [], "0:a:0"
+    else:
+        wav = _synth_nature(kind, os.path.join(OUT_DIR, "dadu_sfx.wav"))
+        audio_inputs, audio_map = ["-i", wav], "2:a"
     subprocess.run(
         [
-            ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, "-i", wav,
+            ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, *audio_inputs,
             "-filter_complex", layout,
-            "-map", "[v]", "-map", "2:a", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
+            "-map", "[v]", "-map", audio_map, "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
             "-threads", "1", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
             "-movflags", "+faststart", out_path,
         ],
@@ -819,14 +823,14 @@ def run_dadu_reel(dry_run=False):
     w = res["weather"]
     T = render.fmt_temp
     lines = [
-        f"Дадука Абзи — погода в Сухуме на завтра, {render.date_line(w['date'])}",
+        f"Сухумчанин — погода в Сухуме на завтра, {render.date_line(w['date'])}",
         "",
         f"{res['cond']}, от {T(w['tmin'])} до {T(w['tmax'])}, вероятность осадков {w['precip']}%, "
         f"ветер до {w['wind_kmh'] / 3.6:.0f} м/с.",
     ]
     if (w["today_tmax"] - w["tmin"] >= 6) or (w["tmax"] - w["tmin"] >= 6):
         lines.append("Утром холодно — одевайтесь теплее.")
-    lines += ["", QUESTIONS.get(res["category"], ""), "", HASHTAGS + " #ДадукаАбзи"]
+    lines += ["", QUESTIONS.get(res["category"], ""), "", HASHTAGS + " #Сухумчанин"]
     caption = clean_caption("\n".join(lines))
 
     summary = {
