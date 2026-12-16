@@ -46,7 +46,7 @@ def clean_caption(text):
     return "\n".join(out)
 HASHTAGS = "#Сухум #Абхазия #погодаСухум #Apsny #новостиАбхазии #Sukhum"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
-FILES = ["render.py", "story.py", "music.py", "postcards.json", "dadu_library.json",
+FILES = ["render.py", "story.py", "music.py", "postcards.json", "sukhumchanin_motion.json", "sukhumchanin_layout.py",
          "fonts/Montserrat.ttf", "fonts/Lora_400Regular_Italic.ttf", "fonts/Lora_500Medium.ttf",
          "fonts/Lora_700Bold.ttf", "fonts/PlayfairDisplay_900Black_Italic.ttf"]
 
@@ -270,8 +270,8 @@ def prepare_daily(dadu_sound_urls=None):
         out["dadu_clip"] = dd["clip"]
         out["dadu_sound"] = dd["sound"]
     except Exception as e:
-        print("Дадука (сторис) не собран:", e)
-    _save("pending_daily.json", out)
+        print("Сухумчанин (сторис) не собран:", e)
+    _save("pending_sukhumchanin_daily.json", out)
     return out
 
 
@@ -305,7 +305,7 @@ def _publish(container_args):
 
 
 def publish_pending(parts=("post", "dadu", "story")):
-    p = _state("pending_daily.json", None)
+    p = _state("pending_sukhumchanin_daily.json", None)
     if not p:
         raise RuntimeError("нечего публиковать — сначала prepare_daily()")
     res = {}
@@ -336,8 +336,8 @@ def publish_reel_pending():
     return r
 
 
-# ================= Дадука Абзи: ролики-реакции на погоду =================
-# Библиотека роликов (MAGI-2, 10 c, 1080x1920, без звука) — dadu_library.json в репозитории.
+# ================= Сухумчанин: ролики-реакции на погоду =================
+# Оригинальные ролики с синхронной погодной дорожкой, 5 секунд.
 DADU_REPEAT_DAYS = 12
 
 
@@ -387,7 +387,7 @@ FALLBACK = {"storm": ["downpour", "rain"], "downpour": ["rain"], "snow": ["cold"
 
 
 def pick_dadu_clip(category):
-    lib = json.load(open(f"{BASE}/dadu_library.json", encoding="utf-8"))
+    lib = json.load(open(f"{BASE}/sukhumchanin_motion.json", encoding="utf-8"))
     lib = [c for c in lib if c.get("url") and c.get("enabled", True)]
     used = _state("dadu_used.json", {})
     today = datetime.date.today()
@@ -444,12 +444,12 @@ def dadu_sounds(clip):
 
 
 def plan_dadu(day_offset):
-    """Шаг 1: выбрать ролик и звуки. Возвращает sound_ids — их нужно скачать через Higgsfield download_sound_effect."""
+    """Совместимость с прежним заданием. Звук уже есть в MP4."""
     bootstrap()
     w = _weather_day(day_offset)
     cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
     clip = pick_dadu_clip(cat)
-    layers = dadu_sounds(clip)
+    layers = []
     plan = dict(date=datetime.date.today().isoformat(), day_offset=day_offset, clip=clip["key"], category=cat,
                 layers=[dict(key=k, gain=g, sound_id=SFX[k]) for k, g in layers])
     _save(f"dadu_plan_{day_offset}.json", plan)
@@ -545,18 +545,14 @@ def _dadu_overlay(W, H, top, date_line, big, line2, path):
 
 
 def render_dadu(day_offset, out_path, sound_urls=None):
-    """day_offset 0 — сторис «сегодня», 1 — Reels «на завтра». sound_urls — свежие ссылки Epidemic Sound
-    в порядке plan_dadu()['sound_ids']; без них звук погоды синтезируется кодом."""
+    """Собрать прогноз с исходным звуком. Старый аргумент sound_urls принят для совместимости."""
     ff = bootstrap()
     render = _load("render")
+    layout = _load("sukhumchanin_layout")
     w = _weather_day(day_offset)
-    cond, kind = render.describe(w["code"])
-    plan = _state(f"dadu_plan_{day_offset}.json", None)
-    if not plan or plan.get("date") != datetime.date.today().isoformat():
-        plan_dadu(day_offset)
-        plan = _state(f"dadu_plan_{day_offset}.json", None)
-    lib = {c["key"]: c for c in json.load(open(f"{BASE}/dadu_library.json", encoding="utf-8"))}
-    clip, cat = lib[plan["clip"]], plan["category"]
+    cond, _ = render.describe(w["code"])
+    cat = dadu_category(w["code"], w["tmax"], w["wind_kmh"])
+    clip = pick_dadu_clip(cat)
     src = f"{OUTD}/dadu_{clip['key']}.mp4"
     if not os.path.exists(src):
         r = requests.get(clip["url"], timeout=180)
@@ -564,24 +560,20 @@ def render_dadu(day_offset, out_path, sound_urls=None):
         open(src, "wb").write(r.content)
     T = render.fmt_temp
     if day_offset == 0:
-        top, big = "ДАДУКА АБЗИ · ПОГОДА СЕГОДНЯ", T(w["now"])
+        big = T(w["now"])
         line2 = f"{cond} · днём {T(w['tmin'])}…{T(w['tmax'])}"
     else:
-        top, big = "ДАДУКА АБЗИ · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
+        big = f"{T(w['tmin'])}…{T(w['tmax'])}"
         line2 = f"{cond} · осадки {w['precip']}%"
-    ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, f"{OUTD}/dadu_ov.png")
-    if sound_urls and len(sound_urls) != len(plan["layers"]):
-        print("число ссылок не совпадает с планом — синтез звука")
-        sound_urls = None
-    wav = _dadu_audio(ff, plan, kind, sound_urls, f"{OUTD}/dadu.wav")
-    subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, "-i", wav, "-filter_complex",
-                    "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
-                    "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]",
-                    "-map", "[v]", "-map", "2:a", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
-                    "-threads", "1", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+    ov = layout.banner(day_offset != 0, f"Сухум, {render.date_line(w['date'])}", big, line2,
+                       f"{OUTD}/sc_banner_{day_offset}.png")
+    subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-i", ov,
+                    "-filter_complex", layout.FILTER, "-map", "[v]", "-map", "0:a:0",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1",
+                    "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "copy",
                     "-movflags", "+faststart", out_path], check=True)
     return dict(path=out_path, weather=w, cond=cond, category=cat, clip=clip["key"],
-                sound="epidemic" if sound_urls else "synth")
+                sound="native")
 
 
 QUESTIONS = {"rain": "Зонт уже приготовили? ☔", "downpour": "Кто завтра останется дома? 🌧", "storm": "Берегите себя! ⛈",
@@ -596,18 +588,18 @@ def prepare_dadu_reel(sound_urls=None):
     w, render = res["weather"], _load("render")
     T = render.fmt_temp
     caption = "\n".join([
-        f"Дадука Абзи — погода в Сухуме на завтра, {render.date_line(w['date'])}", "",
+        f"Сухумчанин — погода в Сухуме на завтра, {render.date_line(w['date'])}", "",
         f"{res['cond']}, от {T(w['tmin'])} до {T(w['tmax'])}, вероятность осадков {w['precip']}%, "
         f"ветер до {w['wind_kmh'] / 3.6:.0f} м/с.", "",
-        QUESTIONS.get(res["category"], ""), "", HASHTAGS + " #ДадукаАбзи"])
+        QUESTIONS.get(res["category"], ""), "", HASHTAGS + " #Сухумчанин"])
     out = dict(caption=clean_caption(caption), clip=res["clip"], category=res["category"], sound=res["sound"],
                reel=_upload(res["path"]))
-    _save("pending_dadu_reel.json", out)
+    _save("pending_sukhumchanin_reel.json", out)
     return out
 
 
 def publish_dadu_reel_pending():
-    p = _state("pending_dadu_reel.json", None)
+    p = _state("pending_sukhumchanin_reel.json", None)
     if not p:
         raise RuntimeError("нечего публиковать — сначала prepare_dadu_reel()")
     r = _publish(dict(media_type="REELS", share_to_feed=True, caption=p["caption"], thumb_offset=3000,
