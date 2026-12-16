@@ -560,14 +560,20 @@ def render_dadu(day_offset, out_path, ff):
     else:
         top, big = "ДАДУКА АБЗИ · ПОГОДА НА ЗАВТРА", f"{T(w['tmin'])}…{T(w['tmax'])}"
         line2 = f"{cond} · осадки {w['precip']}%"
-    ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, os.path.join(OUT_DIR, "dadu_ov.png"))
+    if clip["key"].startswith("sc_"):
+        from sukhumchanin_layout import FILTER, banner
+        layout = FILTER
+        ov = banner(day_offset != 0, f"Сухум, {render.date_line(w['date'])}", big, line2,
+                    os.path.join(OUT_DIR, "sc_banner.png"))
+    else:
+        layout = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
+                  "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]")
+        ov = _dadu_overlay(1080, 1920, top, f"Сухум, {render.date_line(w['date'])}", big, line2, os.path.join(OUT_DIR, "dadu_ov.png"))
     wav = _synth_nature(kind, os.path.join(OUT_DIR, "dadu_sfx.wav"))
     subprocess.run(
         [
             ff, "-y", "-loglevel", "error", "-i", src, "-i", ov, "-i", wav,
-            "-filter_complex",
-            "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[b];"
-            "[b][1:v]overlay=0:0:enable='gte(t,0.3)'[v]",
+            "-filter_complex", layout,
             "-map", "[v]", "-map", "2:a", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast",
             "-threads", "1", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
             "-movflags", "+faststart", out_path,
